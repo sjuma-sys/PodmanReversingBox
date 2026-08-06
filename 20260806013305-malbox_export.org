@@ -1,0 +1,44 @@
+:PROPERTIES:
+:ID:       8e92efb3-1cf9-4c38-9b8a-ee18dc560520
+:END:
+#+title: Malbox export and import
+#+filetags: :malware:reversing:malbox:
+
+The image is self-contained and portable to any host with podman or docker.
+
+* Export (done at build time)
+#+begin_src sh
+podman save --format oci-archive -o malbox.tar localhost/malbox:latest
+zstd -T0 -19 malbox.tar -o malbox-<date>.tar.zst
+#+end_src
+The shipped archive lives beside the launcher in =/games/vmdir/malbox/dist/=,
+with a =sha256= file next to it.
+
+* Import elsewhere
+#+begin_src sh
+zstd -d malbox-<date>.tar.zst -o malbox.tar
+podman load -i malbox.tar          # or: docker load -i malbox.tar
+#+end_src
+Then copy the =malbox= launcher over too. It falls back to the host's default
+podman storage when =/games/vmdir/malbox/storage= is absent, so it works
+unchanged on another machine.
+
+* Verifying an install
+=/games/vmdir/malbox/verify-malbox.sh= re-proves the isolation and
+ephemerality properties against whatever image is tagged -- read-only rootfs,
+no network by default, samples noexec, caps dropped, wine absent, nothing
+surviving a run except =/work=. Run it after any rebuild and on any new host
+after importing. It exits non-zero if any property regressed.
+
+Inside the container, =malbox-audit= re-checks all 181 tools and
+=install-report= shows what installed at build time.
+
+* Note on storage drivers
+This host's default podman store uses the =vfs= driver, which copies every
+layer in full -- a 15 GB image becomes hundreds of GB. Malbox therefore keeps
+its own store at =/games/vmdir/malbox/storage= using =overlay= with
+=fuse-overlayfs=. The launcher passes =--root=/=--runroot= automatically. If you
+rebuild by hand, use the =pm= wrapper in the same directory rather than bare
+=podman=, or you will fill the disk.
+
+Related: [[id:9127eeee-d46c-4044-9875-c37fb3304050][Malbox usage]]

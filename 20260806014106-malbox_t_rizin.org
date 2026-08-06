@@ -1,0 +1,48 @@
+:PROPERTIES:
+:ID:       bb469275-da3a-41c4-a3e0-60c350193fc0
+:END:
+#+title: radare2 and rizin
+#+filetags: :malware:reversing:malbox:
+
+The scriptable disassembler. Faster than [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]] for targeted questions --
+"what does the function at this address do", "what strings are in this blob",
+"disassemble these bytes" -- and it drives cleanly from a pipeline.
+
+* Opening
+#+begin_src sh
+r2 -A sample.exe        # -A runs full analysis up front
+r2 -A -w sample.exe     # writable, for patching
+r2 -a x86 -b 32 -c 'pd 40' shellcode.bin   # raw blob, no headers
+#+end_src
+
+* The dozen commands that cover most work
+| =aaa=        | analyse everything (implied by =-A=) |
+| =afl=        | list functions |
+| =s main=     | seek to a symbol |
+| =pdf=        | disassemble current function |
+| =pdc=        | pseudo-decompile current function |
+| =izz=        | strings in the whole file (=iz= = data sections only) |
+| =ii= / =iE=  | imports / exports |
+| =axt <addr>= | who references this address -- the workhorse |
+| =VV=         | visual graph mode (=p= cycles views, =q= exits) |
+| =/x 4889e5=  | search for hex bytes |
+| =afn newname=| rename current function |
+| =q=          | quit |
+
+The command language is compositional: =pdf @ sym.main= disassembles main
+without moving the cursor, =izz~http= greps strings for http (=~= is the
+built-in grep).
+
+* Scripting
+=r2pipe= and =rzpipe= are in the research venv, so you can drive analysis from
+Python:
+#+begin_src python
+import r2pipe
+r = r2pipe.open("/samples/evil.exe"); r.cmd("aaa")
+for f in r.cmdj("aflj"):
+    if f["size"] > 500:
+        print(hex(f["offset"]), f["name"])
+#+end_src
+This is the right way to do anything repetitive across many samples.
+
+Related: [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]], [[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]]

@@ -1,0 +1,35 @@
+:PROPERTIES:
+:ID:       fadc2ade-bba2-4beb-80ba-1464bb619c76
+:END:
+#+title: Memory image analysis
+#+filetags: :malware:reversing:malbox:
+
+Volatility 3 is in the base image as =vol3=. It is for triaging a memory
+capture from an infected host -- a different job from analysing a file, and
+often the fastest route to an unpacked payload, since malware must decrypt
+itself in memory to run.
+
+#+begin_src sh
+vol3 -f mem.raw windows.info            # confirm the profile parses
+vol3 -f mem.raw windows.pslist          # processes from the linked list
+vol3 -f mem.raw windows.psscan          # from a pool scan -- catches hidden/exited
+vol3 -f mem.raw windows.malfind         # injected RWX regions. start here.
+vol3 -f mem.raw windows.cmdline
+vol3 -f mem.raw windows.netscan
+vol3 -f mem.raw windows.dlllist --pid 1234
+vol3 -f mem.raw windows.memmap --pid 1234 --dump
+#+end_src
+
+* Method
+1. =windows.malfind= first. It finds private RWX memory that does not map to a
+   file on disk, which is process injection almost by definition.
+2. Diff =pslist= against =psscan=. A process in psscan but not pslist has been
+   unlinked -- a rootkit indicator.
+3. Dump the suspicious region or process, then feed the dump straight back into
+   [[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]]. A memory dump of a running sample is *already unpacked*,
+   which frequently makes it easier to analyse than the file on disk.
+4. =bulk_extractor mem.raw -o /work/be= carves IOCs (URLs, emails, keys) out of
+   the whole image without any profile at all -- useful when volatility cannot
+   identify the OS build.
+
+Related: [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]]

@@ -1,0 +1,34 @@
+:PROPERTIES:
+:ID:       d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6
+:END:
+#+title: Triage first pass
+#+filetags: :malware:reversing:malbox:
+
+=mal-triage= automates rungs 1-4 of [[id:22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef][Reversing escalation ladder]]. It never executes the
+sample; everything it does is static.
+
+#+begin_src sh
+mal-triage /samples/evil.exe          # -> /work/triage-evil.exe/
+#+end_src
+
+Output directory, in reading order:
+- =00-identity.txt= :: size, md5/sha1/sha256, ssdeep, tlsh, =file= output
+- =01-trid.txt=, =02-die.txt= :: format and packer/compiler identification
+- =03-binwalk.txt= :: entropy map and embedded file candidates
+- =04-yara.txt= :: every bundled ruleset ([[id:fcf39161-34ca-4928-ba38-174f09cee150][YARA in malbox]])
+- =05-strings.txt=, =06-floss.txt=, =07-ranked-strings.txt= :: [[id:c8efa97e-1e55-4251-b3e7-ee8589303075][String analysis]]
+- =08-iocs.txt= :: URLs, domains, IPs, emails via refinery =xtp=
+- =10..14= :: format-specific -- PE header and capa, or ELF, or pdfid, or
+  olevba, depending on what =file= said
+
+* How to read it
+Start at =02-die.txt= and =03-binwalk.txt= together. High entropy plus a tiny
+import table plus an unrecognised section name means packed: stop reading the
+rest and go to [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]], because strings and capa output from a
+packed binary describe the *packer*, not the malware.
+
+If it is not packed, =11-capa.txt= is the highest-value file in the directory.
+It tells you what the sample can do before you have read any code.
+
+=08-iocs.txt= is deliberately greedy and will contain false positives from
+Microsoft URLs in the PE. Filter, do not trust it wholesale.

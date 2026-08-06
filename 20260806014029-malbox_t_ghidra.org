@@ -1,0 +1,41 @@
+:PROPERTIES:
+:ID:       ac233d9e-7f79-4541-92fb-0f6b20bf852c
+:END:
+#+title: Ghidra in malbox
+#+filetags: :malware:reversing:malbox:
+
+Ghidra is at =/opt/ghidra=. It is the decompiler of last resort in
+[[id:22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef][Reversing escalation ladder]] -- reach for it when a sample is native code and the
+language-specific decompilers do not apply.
+
+* GUI
+#+begin_src sh
+malbox -g -s ~/samples -w ~/cases/today ghidraRun
+#+end_src
+Requires the =-g= flag ([[id:9127eeee-d46c-4044-9875-c37fb3304050][Malbox usage]]) to share the X11 socket. Remember that the
+Ghidra project itself lives in RAM and dies with the container ([[id:c7402d1a-d3b2-4fda-9eb1-895b2977a293][Malbox ephemerality]]),
+so *set your project directory to =/work=* or you will lose your annotations.
+This is the one place ephemerality actively bites; make it a habit.
+
+* Headless
+#+begin_src sh
+ghidra-headless /work/proj MyProj -import /samples/evil.exe \
+-postScript ExtractStrings.java -deleteProject
+#+end_src
+Headless is how you batch. It takes the same scripts as the GUI and is the
+right way to run one analysis across a directory of related samples.
+
+* Working method
+1. Do not read from =entry=. Start from the addresses [[id:5d3b61a7-3c52-4207-b7a3-46567cce4073][capa]] gave you.
+2. Rename as you go. A function you have understood and not renamed is a
+   function you will re-read.
+3. Fix signatures in the decompiler (=Edit Function Signature=) -- correcting
+   one argument type often turns a page of casts into readable code.
+4. =Window > Defined Strings=, then cross-reference the interesting ones back
+   to code. Strings are the fastest route to the functions that matter.
+5. For Windows API-heavy code, apply the right data types
+   (=File > Parse C Source=) so structure offsets resolve to field names.
+
+* Alternatives in the box
+=cutter= (GUI, rizin-based, faster startup, better at raw blobs),
+=retdec-decompiler= if present, and [[id:bb469275-da3a-41c4-a3e0-60c350193fc0][radare2 and rizin]] for scripted work.

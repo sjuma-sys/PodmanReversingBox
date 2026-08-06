@@ -1,0 +1,47 @@
+:PROPERTIES:
+:ID:       f57f46f1-eb25-44f7-996a-094759b77acd
+:END:
+#+title: Unpackers
+#+filetags: :malware:reversing:malbox:
+
+Tooling for [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]]. Ordered by what to try first.
+
+* upx
+#+begin_src sh
+upx -t sample.exe        # is it UPX and is the header intact
+upx -d -o out.exe sample.exe
+#+end_src
+If =upx -d= errors with "not packed by UPX", the header was deliberately
+corrupted to break exactly this. The payload is still UPX-compressed; either
+repair the header by hand or fall through to unipacker/emulation.
+
+* unipacker
+#+begin_src sh
+unipacker sample.exe             # emulates to OEP, dumps automatically
+unipacker -d /work/out sample.exe
+#+end_src
+Emulates the unpacking stub with Unicorn and dumps at the original entry point.
+Handles UPX, ASPack, PEtite, FSG, MEW, MPRESS. Because it emulates rather than
+executes, it is safe here ([[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]]).
+
+* unblob
+#+begin_src sh
+unblob -e /work/extracted sample.bin
+#+end_src
+Recursive universal extractor -- identifies and pulls apart ~30 container and
+compression formats, then recurses into what it finds. The right tool when the
+sample is an installer, firmware image, or nested archive rather than a packed
+executable.
+
+* Installer-specific
+#+begin_src sh
+innoextract setup.exe            # Inno Setup
+msiextract package.msi           # MSI
+7z x sfx.exe                     # SFX archives (7z handles most)
+unshield x data1.cab             # InstallShield
+cabextract file.cab              # plain CAB
+#+end_src
+
+* When nothing automated works
+Hand-unpack with [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]], or emulate and dump from memory with
+[[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]]. Verify any dump with =pemeta= before believing it.

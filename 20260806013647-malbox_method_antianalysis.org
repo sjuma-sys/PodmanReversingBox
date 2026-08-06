@@ -1,0 +1,41 @@
+:PROPERTIES:
+:ID:       6deac87f-99d5-4199-9e2e-bfd531201bd7
+:END:
+#+title: Anti-analysis techniques
+#+filetags: :malware:reversing:malbox:
+
+What the sample does to slow you down, and the cheapest counter for each. In a
+container ([[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]]) you are doing static and emulated work, which
+sidesteps a large fraction of this automatically.
+
+* Anti-debug
+=IsDebuggerPresent=, =CheckRemoteDebuggerPresent=, PEB =BeingDebugged=,
+=NtGlobalFlag=, timing checks via =rdtsc=, =NtSetInformationThread= with
+=ThreadHideFromDebugger=. capa flags most of these under "anti-debugging".
+Counter: you are not attaching a debugger to Windows malware here at all, so
+these are inert. Read them as a family fingerprint instead.
+
+* Anti-VM / anti-sandbox
+CPUID hypervisor bit, MAC OUI checks, registry keys for VMware/VirtualBox,
+disk size and RAM floors, user-activity and uptime checks, checks for analyst
+tooling by process name. Counter: same -- these only fire at runtime. Note the
+irony that a container evades several of them, since there is no virtual
+hardware to detect.
+
+* Obfuscation proper
+- string encryption :: [[id:07c74eca-df13-4e15-a56b-20d7e01338bf][FLOSS]], [[id:c8efa97e-1e55-4251-b3e7-ee8589303075][String analysis]]
+- control-flow flattening / opaque predicates :: the language-specific
+  deobfuscators handle this far better than manual work -- de4dot for .NET
+  ([[id:a60ca7d3-cc77-445d-877a-fb6a3b559f33][.NET reverse engineering]]), restringer and webcrack for JS ([[id:e888bb3f-c37c-45fe-8197-82a18603b34c][JavaScript deobfuscation]]). For native code,
+  angr can solve opaque predicates symbolically.
+- API hashing :: imports resolved at runtime from a hash. Look for a loop over
+  the export table with a rolling hash. capa detects the pattern; then match
+  hashes against a precomputed table.
+- packing :: [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]]
+
+* Delayed and conditional execution
+Long sleeps, scheduled tasks, geofencing by keyboard layout or IP geolocation,
+requiring a specific filename or command-line argument. These defeat *sandbox*
+detonation, which is precisely why static analysis and emulation matter here:
+an emulator ([[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]]) reaches the payload without waiting out the sleep
+or satisfying the geofence.

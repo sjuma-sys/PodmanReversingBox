@@ -1,0 +1,29 @@
+:PROPERTIES:
+:ID:       c7402d1a-d3b2-4fda-9eb1-895b2977a293
+:END:
+#+title: Malbox ephemerality
+#+filetags: :malware:reversing:malbox:
+
+Fresh state is not a convention here, it is enforced by three stacked
+mechanisms. Understanding which one does what matters when you are deciding
+whether something can leak between cases.
+
+1. =--rm= :: podman deletes the container's writable overlay layer when the
+   process exits. Anything written to the image filesystem is gone.
+2. =--read-only= :: the image rootfs is mounted read-only, so writes to it fail
+   immediately rather than landing in the overlay at all. This turns "state is
+   discarded later" into "state was never created".
+3. =tmpfs= on =/tmp=, =/var/tmp=, =/run=, =/home/remnux= :: the paths that
+   *must* be writable are RAM-backed. They never touch disk, and they vanish
+   with the process.
+
+Consequence: two runs of malbox cannot influence each other. There is no
+snapshot to revert and no dirty-state drift, which is the failure mode that
+makes long-lived analysis VMs untrustworthy over time.
+
+The deliberate exception is =/work= ([[id:9127eeee-d46c-4044-9875-c37fb3304050][Malbox usage]]). It is a plain bind mount and
+it *is* persistent -- that is its job. Treat anything under =/work= as
+attacker-influenced output: it is the one channel by which a sample can write
+to your host filesystem.
+
+Caveat: ephemeral =!== isolated. See [[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]].

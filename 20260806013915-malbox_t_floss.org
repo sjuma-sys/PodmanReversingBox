@@ -1,0 +1,33 @@
+:PROPERTIES:
+:ID:       07c74eca-df13-4e15-a56b-20d7e01338bf
+:END:
+#+title: FLOSS
+#+filetags: :malware:reversing:malbox:
+
+FLOSS (FLARE Obfuscated String Solver) finds strings that =strings= cannot see,
+by emulating the functions that construct them.
+
+Four categories it recovers:
+- *static* :: what plain =strings= would find
+- *stack* :: assembled byte-by-byte onto the stack at runtime, invisible to
+  =strings= because they never exist contiguously in the file
+- *tight* :: decoded in a small loop
+- *decoded* :: produced by a dedicated decoding routine, which FLOSS finds and
+  emulates
+
+#+begin_src sh
+floss sample.exe                     # everything
+floss --no static -- sample.exe      # only the interesting kinds
+floss -l 8 sample.exe                # minimum length
+floss --format sc32 shellcode.bin    # raw shellcode
+#+end_src
+
+The =--no static= form is the one to use habitually: static strings you already
+got from =strings= in [[id:c8efa97e-1e55-4251-b3e7-ee8589303075][String analysis]], and dropping them leaves only the
+strings the author took the trouble to hide -- which are, reliably, the C2
+domains, mutexes and registry paths.
+
+FLOSS is x86/x64 PE only, and it is slow (emulation). On a large binary give it
+a few minutes. If it returns nothing on a sample you know is obfuscated, the
+strings are probably decrypted by a real cipher rather than a simple routine --
+go to [[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]] and extract them with [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]] instead.

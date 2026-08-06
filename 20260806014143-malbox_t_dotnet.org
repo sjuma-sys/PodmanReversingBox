@@ -1,0 +1,45 @@
+:PROPERTIES:
+:ID:       a60ca7d3-cc77-445d-877a-fb6a3b559f33
+:END:
+#+title: .NET reverse engineering
+#+filetags: :malware:reversing:malbox:
+
+.NET is the friendliest target in malware: it decompiles to near-source. The
+only real obstacle is obfuscation, and that has a dedicated solution.
+
+* Order of operations -- this order matters
+1. *Confirm* it is .NET: =diec sample.exe= reports the runtime.
+2. *Deobfuscate first*: =de4dot -f sample.exe -o clean.exe=
+3. *Then decompile*: =ilspycmd clean.exe > clean.cs=
+
+Running the decompiler before de4dot is the classic wasted afternoon:
+ConfuserEx-style protection renames every method to unprintable or
+right-to-left-override characters and flattens the control flow, so the
+decompiler emits thousands of lines of noise. Analysts conclude the sample is
+"too obfuscated" when it is one command away from readable.
+
+* de4dot
+Handles ConfuserEx, .NET Reactor, Dotfuscator, SmartAssembly, Eazfuscator,
+Babel, Agile.NET and more, and auto-detects which. It renames symbols,
+decrypts strings, removes proxy calls and control-flow flattening.
+#+begin_src sh
+de4dot -f sample.exe -o clean.exe        # auto-detect
+de4dot -r /samples/dir -ro /work/out     # whole directory
+de4dot --strtyp delegate --strtok <tok> -f sample.exe   # manual string decryptor
+#+end_src
+
+* Decompilers and disassemblers
+#+begin_src sh
+ilspycmd clean.exe                  # C# to stdout
+ilspycmd -p -o /work/src clean.exe  # full project tree, then read it in an editor
+monodis --output=- clean.exe        # raw IL when the decompiler chokes
+ikdasm clean.exe                    # alternative IL disassembler
+#+end_src
+
+* Libraries
+=dnfile= and =dncil= are in the research venv for parsing .NET metadata and IL
+from Python -- the way to write a config extractor for a .NET family.
+=dnstr= (refinery, [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]]) dumps the user-string heap in one command,
+which is often all you need for IOCs.
+
+Related: [[id:6deac87f-99d5-4199-9e2e-bfd531201bd7][Anti-analysis techniques]], [[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]]

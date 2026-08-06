@@ -1,0 +1,33 @@
+:PROPERTIES:
+:ID:       22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef
+:END:
+#+title: Reversing escalation ladder
+#+filetags: :malware:reversing:malbox:
+
+The governing principle: *every rung costs more than the one below it, so do
+not climb until the current rung stops answering your question.* Most samples
+are fully characterised without ever reaching a disassembler.
+
+1. *Identify* -- =file=, =trid=, =diec=. What format, what compiler, what
+   packer. Two minutes. Determines everything downstream.
+2. *Hash and correlate* -- sha256, [[id:fcf39161-34ca-4928-ba38-174f09cee150][YARA in malbox]], ssdeep/tlsh. If it is a known
+   family you may be finished. Always do this before manual work.
+3. *Surface strings* -- =strings=, then [[id:07c74eca-df13-4e15-a56b-20d7e01338bf][FLOSS]], then =rank_strings=.
+   See [[id:c8efa97e-1e55-4251-b3e7-ee8589303075][String analysis]].
+4. *Capability triage* -- [[id:5d3b61a7-3c52-4207-b7a3-46567cce4073][capa]] maps constructs to ATT&CK without you
+   reading a single instruction.
+5. *Unpack* -- if entropy and imports say packed, resolve that now. Everything
+   above is near-useless on a packed sample. See [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]].
+6. *Re-run 1-4 on the unpacked payload.* Analysts skip this and waste hours.
+   The unpacked binary is a different sample; triage it as one.
+7. *Structural decompilation* -- language-specific first: [[id:a60ca7d3-cc77-445d-877a-fb6a3b559f33][.NET reverse engineering]],
+   [[id:c6efd815-4eb1-4373-a33f-b9d3586e0f4f][Java and Android reverse engineering]], [[id:bb28038d-e297-4763-bdff-89c65b5947e3][Python bytecode and PyInstaller]], [[id:e888bb3f-c37c-45fe-8197-82a18603b34c][JavaScript deobfuscation]] give you near-source. Only native code
+   needs [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]].
+8. *Disassembly* -- [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]] / [[id:bb469275-da3a-41c4-a3e0-60c350193fc0][radare2 and rizin]] for native code, targeted at
+   the functions triage flagged. Never read a binary front-to-back.
+9. *Emulation* -- [[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]] when you need runtime behaviour but not a
+   real kernel. This is where dynamic analysis lives in a container.
+10. *Config extraction* -- [[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]], the usual deliverable.
+
+Rung 9 is where a VM used to sit. Emulation replaces most of what detonation
+gave you, and unlike detonation it works fine under [[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]].

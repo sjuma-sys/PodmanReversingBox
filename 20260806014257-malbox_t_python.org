@@ -1,0 +1,37 @@
+:PROPERTIES:
+:ID:       bb28038d-e297-4763-bdff-89c65b5947e3
+:END:
+#+title: Python bytecode and PyInstaller
+#+filetags: :malware:reversing:malbox:
+
+Python malware arrives as a frozen executable. Two stages: unpack the archive,
+then decompile the bytecode.
+
+* Stage 1 -- unpack
+#+begin_src sh
+pyinstxtractor-ng sample.exe      # PyInstaller -> _extracted/
+unpy2exe sample.exe               # py2exe
+#+end_src
+Look in the output for the entry-point =.pyc= -- it has the same name as the
+executable, no extension. The =PYZ-00.pyz_extracted/= directory holds the
+bundled modules.
+
+PyInstaller strips the magic header from the entry-point =.pyc=. If a
+decompiler refuses to open it, prepend the header from any other =.pyc= in the
+same dump; they were all built by the same interpreter.
+
+* Stage 2 -- decompile
+#+begin_src sh
+pycdc sample.pyc > sample.py      # Decompyle++, best on modern 3.x
+uncompyle6 sample.pyc             # better on 2.7 and early 3.x
+decompyle3 sample.pyc             # 3.7-3.8 specifically
+pycdas sample.pyc                 # disassembly -- when all decompilers fail
+#+end_src
+Try them in that order. They fail differently, and a failure from one is not a
+failure from all. =pycdas= always works because disassembly cannot fail the way
+decompilation can; reading bytecode is slower but it is never a dead end.
+
+* Other packagers
+Nuitka compiles to real C, so none of the above applies -- treat it as a native
+binary and use [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]]. py2exe and cx_Freeze both yield =.pyc= that the
+tools above handle.

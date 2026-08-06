@@ -1,0 +1,47 @@
+:PROPERTIES:
+:ID:       a93e171a-2022-42f4-b4c7-8c4ce8da4f39
+:END:
+#+title: Office maldoc analysis
+#+filetags: :malware:reversing:malbox:
+
+* Identify the container first
+Legacy =.doc/.xls= are OLE compound files; modern =.docx/.xlsm= are ZIP.
+=file= tells you which, and that determines the toolset.
+
+* Triage
+#+begin_src sh
+oleid sample.doc          # risk summary: macros, embedded objects, encryption
+olevba --decode sample.doc# extract VBA + decode obfuscated strings + IOC scan
+oledump.py sample.doc     # list OLE streams; M marks a macro stream
+oledump.py -s 8 -v sample.doc   # dump stream 8 decompressed
+#+end_src
+=oleid= then =olevba --decode= handles the large majority of macro documents in
+two commands. =olevba='s IOC table is directly report-ready.
+
+* When olevba shows nothing but the document is clearly malicious
+- *VBA stomping* :: the source is blanked but compiled p-code remains, so
+  =olevba= sees an empty module. =pcodedmp sample.doc= reads the p-code, which
+  is what actually executes. Always run it when olevba comes back suspiciously
+  clean.
+- *Excel 4.0 / XLM macros* :: an older macro system that lives in sheets, not
+  VBA modules. =xlmdeobfuscator --file sample.xls= emulates the formula chain.
+  Very common in commodity droppers, and invisible to VBA tooling.
+- *Embedded objects* :: =oleobj sample.doc= extracts them; the payload may be a
+  packaged executable rather than any macro at all.
+- *Remote template injection* :: no macro in the file; it pulls one over HTTP.
+  Look for =word/_rels/settings.xml.rels= in the unzipped =.docx=.
+
+* RTF
+#+begin_src sh
+rtfobj sample.rtf         # embedded objects and exploit indicators
+rtfdump.py sample.rtf     # control-word structure
+#+end_src
+RTF is a common exploit carrier (Equation Editor, =CVE-2017-11882=). Malformed,
+deeply nested control words are an obfuscation signal, not corruption.
+
+* Encrypted documents
+=msoffcrypto-tool sample.docx out.docx -p VelvetSweatshop= -- that password is
+Excel's hardcoded default and is used constantly to make files
+"password-protected" while still opening automatically.
+
+Related: [[id:e888bb3f-c37c-45fe-8197-82a18603b34c][JavaScript deobfuscation]], [[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]]

@@ -1,0 +1,44 @@
+:PROPERTIES:
+:ID:       9e4c3273-cb36-454b-8f21-caded2961c5a
+:END:
+#+title: Malbox
+#+filetags: :malware:reversing:malbox:
+
+Malbox is an ephemeral container for reverse engineering malware, built on the
+official REMnux distro image and extended with the unpacking and deobfuscation
+tooling that base lacks ([[id:98442938-89a8-41b6-96eb-815254cb3a0f][Malbox contents]]). It replaces a disposable analysis VM on
+hosts where virtualisation is not available.
+
+The whole point: *every run starts from an identical, known-clean state.*
+Nothing a sample does to the box outlives the process. See [[id:c7402d1a-d3b2-4fda-9eb1-895b2977a293][Malbox ephemerality]].
+
+* Map of this Zettelkasten
+** The box
+- [[id:98442938-89a8-41b6-96eb-815254cb3a0f][Malbox contents]] :: what the image contains and how it was assembled
+- [[id:9127eeee-d46c-4044-9875-c37fb3304050][Malbox usage]] :: invocation, mounts, flags
+- [[id:c7402d1a-d3b2-4fda-9eb1-895b2977a293][Malbox ephemerality]] :: how fresh state is guaranteed
+- [[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]] :: what this does and does not isolate. Read before you run anything.
+- [[id:8e92efb3-1cf9-4c38-9b8a-ee18dc560520][Malbox export and import]] :: moving the image to another machine
+** Method
+- [[id:22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef][Reversing escalation ladder]] :: the escalation order that keeps analysis cheap
+- [[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]] :: the automated first pass
+- [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]] :: decision tree for "it is packed"
+- [[id:c8efa97e-1e55-4251-b3e7-ee8589303075][String analysis]] :: getting signal out of strings
+- [[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]] :: pulling C2 config out of a family
+- [[id:6deac87f-99d5-4199-9e2e-bfd531201bd7][Anti-analysis techniques]] :: what the sample does to stop you
+** Tools by question
+- [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]] :: binary refinery, the swiss-army pipeline
+- [[id:fcf39161-34ca-4928-ba38-174f09cee150][YARA in malbox]] / [[id:5d3b61a7-3c52-4207-b7a3-46567cce4073][capa]] / [[id:07c74eca-df13-4e15-a56b-20d7e01338bf][FLOSS]] :: classification and capability
+- [[id:f57f46f1-eb25-44f7-996a-094759b77acd][Unpackers]] :: upx, unipacker, unblob
+- [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]] / [[id:bb469275-da3a-41c4-a3e0-60c350193fc0][radare2 and rizin]] :: disassembly and decompilation
+- [[id:a60ca7d3-cc77-445d-877a-fb6a3b559f33][.NET reverse engineering]] :: .NET
+- [[id:c6efd815-4eb1-4373-a33f-b9d3586e0f4f][Java and Android reverse engineering]] :: Java and Android
+- [[id:bb28038d-e297-4763-bdff-89c65b5947e3][Python bytecode and PyInstaller]] :: Python bytecode and PyInstaller
+- [[id:e888bb3f-c37c-45fe-8197-82a18603b34c][JavaScript deobfuscation]] :: JavaScript
+- [[id:cd686a4b-288d-4c4a-90e7-86379c7244ae][PowerShell deobfuscation]] :: PowerShell
+- [[id:a93e171a-2022-42f4-b4c7-8c4ce8da4f39][Office maldoc analysis]] :: Office macros, RTF
+- [[id:96632018-e284-4542-ae97-3cb62eb37818][PDF analysis]] :: PDF
+- [[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]] :: shellcode and emulation
+- [[id:7fb3d8a6-4818-48dc-b2bd-37d4cd67b5c7][Go and Rust binaries]] :: Go and Rust binaries
+- [[id:fadc2ade-bba2-4beb-80ba-1464bb619c76][Memory image analysis]] :: memory images
+- [[id:e4c0f6f7-b860-4045-ae14-983829b6cb78][Network analysis and faked internet]] :: traffic and faked internet

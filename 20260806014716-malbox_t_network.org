@@ -1,0 +1,36 @@
+:PROPERTIES:
+:ID:       e4c0f6f7-b860-4045-ae14-983829b6cb78
+:END:
+#+title: Network analysis and faked internet
+#+filetags: :malware:reversing:malbox:
+
+Malbox runs with *no network interface* by default ([[id:9127eeee-d46c-4044-9875-c37fb3304050][Malbox usage]]). Everything here
+requires =malbox -n=, and you should be deliberate about that.
+
+* Reading a capture you already have
+This needs no network at all -- just mount the pcap under =/samples=.
+#+begin_src sh
+tshark -r capture.pcap -q -z io,phs        # protocol hierarchy: what is in here
+tshark -r capture.pcap -Y 'http.request' -T fields -e http.host -e http.request.uri
+tshark -r capture.pcap --export-objects http,/work/objects   # carve transferred files
+ngrep -I capture.pcap -q -W byline 'POST'
+#+end_src
+=--export-objects= is the high-value one: it pulls every file transferred over
+HTTP out of the capture, and those go straight back to [[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]].
+
+* Faking the internet
+=inetsim= answers DNS, HTTP, HTTPS, SMTP, FTP and IRC with plausible responses,
+so a sample believes it reached its C2 and reveals its protocol. Configure it to
+bind the container's interface and point the sample's DNS at it.
+
+Note the honest constraint: to *observe* a Windows sample beaconing you must
+execute it, which you cannot do here ([[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]]). So INetSim in malbox is
+for analysing Linux samples you have decided to emulate, or for replaying
+protocols by hand once you have reversed them. The realistic path to a sample's
+network behaviour in this environment is [[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]] -- speakeasy logs the
+socket calls and the exact bytes without any packet ever leaving.
+
+* TLS
+=mitmproxy= terminates TLS and shows plaintext, if you can get the sample to
+trust its CA. Many samples pin certificates or use raw sockets, in which case
+reverse the protocol from the code instead ([[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]]).

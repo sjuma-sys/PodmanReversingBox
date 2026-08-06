@@ -1,0 +1,53 @@
+:PROPERTIES:
+:ID:       d20a2057-321f-48bb-9529-d1512d2ecac3
+:END:
+#+title: Shellcode and emulation
+#+filetags: :malware:reversing:malbox:
+
+Emulation is how you get dynamic behaviour without giving the sample a real
+kernel. In a container this is not a convenience, it is the *replacement* for
+detonation ([[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]]) and rung 9 of [[id:22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef][Reversing escalation ladder]].
+
+* speakeasy -- FLARE's emulator
+#+begin_src sh
+speakeasy -t shellcode.bin -r        # -r = raw shellcode
+speakeasy -t sample.exe              # full PE, emulated Windows kernel
+speakeasy -t sample.exe -d dump.json # API call trace
+#+end_src
+Emulates enough of Windows to run the sample's own code, logging every API call
+with arguments. This is the closest thing to a sandbox report you can get here,
+and because nothing native executes it is safe.
+
+* qiling -- multi-platform emulation
+#+begin_src sh
+qltool run -f shellcode.bin --rootfs /opt/qiling/examples/rootfs/x86_windows --code
+qltool run -f sample.elf --rootfs /opt/qiling/examples/rootfs/x8664_linux
+#+end_src
+More flexible than speakeasy and scriptable in Python -- you can hook any
+address, patch around anti-analysis checks, and snapshot state. Use it when you
+need to intervene rather than just observe.
+
+* Static disassembly of a blob
+#+begin_src sh
+r2 -a x86 -b 32 -c 'pd 60' shellcode.bin
+rz-asm -d -a x86 -b 32 <hexbytes>
+capa --os windows -f sc32 shellcode.bin
+floss --format sc32 shellcode.bin
+#+end_src
+
+* Identifying an unknown blob
+If you do not know the architecture, =cpu_rec= (=/opt/malbox/cpu_rec=)
+statistically identifies it. Entropy from =binwalk -E= tells you whether it is
+code at all or an encrypted payload.
+
+* Finding the entry point
+Shellcode rarely starts at offset 0. Look for the standard prologues: a
+=GetPC= sequence (=call $+5= / =pop=), a PEB walk (=fs:[30h]= on x86,
+=gs:[60h]= on x64), or an API-hashing loop. speakeasy will also brute-force
+plausible offsets for you if you do not pass one.
+
+* Note on scdbg
+=scdbg= is *not* in this image. It depends on libemu, which is unmaintained and
+no longer builds against a current toolchain. speakeasy supersedes it: same
+job (emulate shellcode, log the Win32 calls), actively maintained, and it
+handles x64 as well.

@@ -1,0 +1,41 @@
+:PROPERTIES:
+:ID:       e86b390b-8abc-469c-898d-c2337b58bfe0
+:END:
+#+title: Config and IOC extraction
+#+filetags: :malware:reversing:malbox:
+
+The usual deliverable from a reversing job is not a narrative, it is the
+sample's configuration: C2 endpoints, campaign identifier, encryption keys,
+mutex, persistence path.
+
+* Try the automated path first
+#+begin_src sh
+malduck extract sample.bin                # known-family config extractors
+capa -vv sample.exe                       # points at the crypto and C2 code
+#+end_src
+malduck ships extractors for a long list of commodity families. If the sample
+is one of them you are done in seconds.
+
+* Hand extraction
+Config is nearly always an encrypted blob in a resource or a data section.
+The pattern that works:
+#+begin_src sh
+vsect sample.exe .rsrc | carve -s b64 | rc4 --key=deadbeef | xtp url
+#+end_src
+That is [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]] doing: pull the section, find the encoded blob, decrypt,
+extract indicators. Substitute the cipher and key you recovered from the
+disassembly.
+
+Finding the key: =capa= flags the crypto function, =signsrch= identifies the
+constant tables of standard algorithms, and =yara-scan= against the crypto
+rules in signature-base will name common primitives. In [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]], the key
+is usually a byte array immediately adjacent to the decryption routine.
+
+* Brute-forcing weak obfuscation
+#+begin_src sh
+xorsearch -s sample.bin http             # single-byte xor for a known plaintext
+bbcrack -l 3 sample.bin                  # broader transform brute-force
+xortool sample.bin                       # recover repeating-key xor
+#+end_src
+
+Record everything into =/work=; it is the only path that survives ([[id:c7402d1a-d3b2-4fda-9eb1-895b2977a293][Malbox ephemerality]]).

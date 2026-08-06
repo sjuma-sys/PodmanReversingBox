@@ -1,0 +1,55 @@
+:PROPERTIES:
+:ID:       ecdec4d9-778f-44c5-84ce-3d396c6e71b4
+:END:
+#+title: Binary refinery
+#+filetags: :malware:reversing:malbox:
+
+Binary refinery is roughly 200 small command-line "units" that pipe into each
+other. It is the highest-leverage tool in the box because it collapses what
+would be a throwaway Python script into one line, and it is the thing REMnux
+does not ship by default ([[id:98442938-89a8-41b6-96eb-815254cb3a0f][Malbox contents]]).
+
+Mental model: =unix pipes, but the data flowing through is a malware sample=.
+Each unit reads bytes on stdin and writes bytes on stdout, and units that emit
+multiple results (like =carve=) send each one down the pipe separately.
+
+* The units you will actually use
+| unit | does |
+|------+------|
+| =emit=   | put a file or literal into the pipeline |
+| =carve=  | find and extract encoded/embedded data (=-s b64=, =hex=, =url=) |
+| =xtp=    | extract typed patterns: url, domain, ip, email, guid, path |
+| =vsect=  | dump a named PE/ELF section |
+| =pemeta= | PE metadata: compile time, sections, signature |
+| =perc=   | extract a PE resource |
+| =b64= =hex= =zl= =lzma= =gz= | decode/decompress |
+| =xor= =rc4= =aes= =chacha=   | decrypt, e.g. =rc4 --key=deadbeef= |
+| =pesig=  | Authenticode certificate |
+| =push= =pop= | keep a copy of the data while a branch is processed |
+| =peek=   | print a preview of what is currently in the pipe |
+
+* Debugging a pipeline
+Put =peek= anywhere to see the current bytes without breaking the chain:
+#+begin_src sh
+emit sample.exe | vsect .rsrc | peek | carve -s b64 | peek | b64 | pemeta
+#+end_src
+This is the single most useful habit with refinery -- build the chain one unit
+at a time, with =peek= on the end, rather than writing it all and wondering why
+it is empty.
+
+* Worked examples
+#+begin_src sh
+# IOCs out of anything at all
+xtp url domain ip < sample
+
+# base64 blob inside a resource, decoded, checked for a PE header
+emit sample.exe | perc RCDATA | carve -s b64 | b64 | pemeta
+
+# single-byte xor brute force looking for a PE
+emit sample.bin | xor range:1:256 | carve-pe
+
+# strings out of a .NET binary's user-string heap
+emit sample.exe | dnstr
+#+end_src
+
+Related: [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]], [[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]]

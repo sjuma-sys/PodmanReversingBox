@@ -1,0 +1,48 @@
+:PROPERTIES:
+:ID:       98442938-89a8-41b6-96eb-815254cb3a0f
+:END:
+#+title: Malbox contents
+#+filetags: :malware:reversing:malbox:
+
+Base image is =docker.io/remnux/remnux-distro:noble= (Ubuntu 24.04), which
+already carries most of REMnux: Ghidra, Cutter, radare2, oletools, the Didier
+Stevens suite, capa, FLOSS, speakeasy, qiling, volatility3, INetSim, jadx,
+apktool, ilspycmd, GoReSym, pycdc, box-js and the REMnux YARA rule set.
+
+Malbox adds what that base lacks:
+
+| Added                                     | Why |
+|-------------------------------------------+-----|
+| binary refinery (~200 units)              | composable unpack/decode pipelines -- see [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]] |
+| de4dot (de4dot-cex under mono)            | .NET deobfuscation; base had only the decompiler |
+| webcrack, restringer, obfuscator-io-deob  | modern JS; base had only box-js |
+| PSDecode                                  | PowerShell deobfuscation -- see [[id:cd686a4b-288d-4c4a-90e7-86379c7244ae][PowerShell deobfuscation]] |
+| unblob, unipacker, malduck                | recursive extraction, auto-unpacking, config extraction |
+| angr (=angr-python=), ropper, ROPgadget   | symbolic execution and gadget hunting |
+| stringsifter (=rank_strings=)             | ML ranking of strings by suspiciousness |
+| ViperMonkey (=vmonkey=)                   | VBA emulation |
+| quark-engine, smali, apkid                | deeper Android coverage |
+| pecheck + Didier Stevens extras           | PE anomaly checks the base omitted |
+| ffdec (JPEXS)                             | Flash, for old cases |
+| gef, cpu_rec                              | gdb enhancement, architecture ID for raw blobs |
+| signature-base, Elastic, malpedia rules   | ~3400 extra YARA rule files |
+| innoextract, unshield, arj, unar, zpaq... | installer and archive formats |
+| a shared research venv                    | pefile/lief/capstone/unicorn/dnfile in one REPL |
+
+Verified state at build time: *181 tools present, 0 missing* (=malbox-audit=).
+The one known gap is the =ssdeep= *Python binding*, which does not build on
+3.12; the =ssdeep= CLI is present and is what =mal-triage= uses, and =py-tlsh=
+covers fuzzy hashing from Python.
+
+Two things are deliberately absent:
+- *wine* -- see [[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]]; its absence is a security property.
+- *scdbg* -- libemu no longer builds; speakeasy supersedes it ([[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]]).
+
+Python CLI tools are installed with =pipx=, one venv each. This is deliberate:
+angr, qiling, capa and unblob pin incompatible versions of capstone and pyvex,
+and a shared environment breaks both them and REMnux's own tools.
+
+Run =install-report= inside the box to see exactly what installed cleanly, and
+=malbox-audit= to verify every tool right now. =malbox-help= is the cheat sheet.
+
+Related: [[id:9127eeee-d46c-4044-9875-c37fb3304050][Malbox usage]], [[id:98dc5b33-0ca3-44db-a8a3-39a1c0aca754][Malbox containment limits]]

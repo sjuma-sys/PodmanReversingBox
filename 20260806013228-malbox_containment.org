@@ -1,0 +1,39 @@
+:PROPERTIES:
+:ID:       98dc5b33-0ca3-44db-a8a3-39a1c0aca754
+:END:
+#+title: Malbox containment limits
+#+filetags: :malware:reversing:malbox:
+
+Read this before you run anything. Being honest about the boundary is the
+difference between a safe workflow and a false sense of one.
+
+* A container is not a VM
+Malbox shares the *host kernel*. A Linux kernel exploit in a sample escapes to
+the host. A hypervisor gave you a second privilege boundary; a container does
+not. This is the real cost of losing VMs and no configuration removes it.
+
+* What actually makes this safe for PE work
+*Wine is deliberately not installed.* With no Windows loader, a Windows PE
+sample cannot execute in this container even if you run it by mistake -- there
+is nothing present that can interpret it. Windows malware is therefore inert
+data here, and static analysis, decompilation and *emulation* ([[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]])
+are entirely sound. Do not install wine into this image; doing so removes the
+single property that makes the arrangement defensible.
+
+* Rules that follow
+- Safe :: static analysis, unpacking, decompilation, emulation of any Windows
+  sample. This is the overwhelming majority of RE work.
+- Not safe :: natively executing untrusted *Linux ELF* samples. There is a real
+  loader for those. Do not do it here and expect containment.
+- Hardening in place :: =--cap-drop ALL=, =no-new-privileges=, rootless podman
+  (container root maps to an unprivileged host uid), =--network none= by
+  default, samples mounted =noexec=.
+- Residual risk :: kernel LPE, and anything you deliberately hand to =/work=.
+
+* If you need to detonate Linux malware
+A container is the wrong tool. Use an isolated physical machine, a cloud
+sandbox, or emulate the binary instead of running it -- qiling and speakeasy
+([[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]]) execute the sample's instructions without ever giving it a
+real kernel.
+
+Related: [[id:c7402d1a-d3b2-4fda-9eb1-895b2977a293][Malbox ephemerality]], [[id:22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef][Reversing escalation ladder]]

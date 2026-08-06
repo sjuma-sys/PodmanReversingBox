@@ -1,0 +1,41 @@
+:PROPERTIES:
+:ID:       b9514c29-8210-4188-ab6d-e6051c1678e4
+:END:
+#+title: Unpacking decision tree
+#+filetags: :malware:reversing:malbox:
+
+Signals that a PE is packed, in order of reliability:
+- entropy > 7.0 across a section (=binwalk -E=, =diec -d=)
+- import table with a handful of entries, typically only =LoadLibraryA= and
+  =GetProcAddress=
+- section names that are not =.text/.data/.rdata= (=UPX0=, =.vmp0=, =.themida=)
+- raw size far smaller than virtual size
+- =diec= naming a protector outright
+
+* The tree
+1. *=diec= names a protector?* Look for a family-specific unpacker first. UPX,
+   Themida, VMProtect, ASPack, PECompact, MPRESS all have known handling.
+2. *UPX?* =upx -d sample.exe=. If it fails, the header was tampered with --
+   the payload is still there, so fall through to emulation.
+3. *A known-common packer?* =unipacker sample.exe= emulates to the original
+   entry point and dumps. Covers UPX, ASPack, PEtite, FSG, MEW, MPRESS and
+   friends. Cheapest automated option after upx.
+4. *An installer or archive, not a packer?* =unblob= recursively extracts
+   almost anything; =innoextract= for Inno Setup, =msiextract= for MSI,
+   =7z x= for SFX, =unshield= for InstallShield.
+5. *A .NET protector?* Different world entirely -- go to [[id:a60ca7d3-cc77-445d-877a-fb6a3b559f33][.NET reverse engineering]]. de4dot,
+   not upx.
+6. *Custom or unknown?* Hand-unpack with [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]]: locate the packed
+   blob (=vsect=, =carve=), then peel the layer (=xor=, =rc4=, =aes=, =zl=,
+   =lzma=, =b64=) and =pemeta= to confirm you have a PE again.
+7. *Still stuck?* Emulate and dump from memory -- speakeasy or qiling
+   ([[id:d20a2057-321f-48bb-9529-d1512d2ecac3][Shellcode and emulation]]). The unpacking stub will do the work for you; you just
+   catch the result.
+
+* After unpacking
+Return to [[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]] and run it again on the dump. This is rung 6 of
+[[id:22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef][Reversing escalation ladder]] and it is the step most often skipped.
+
+Sanity check on any dump: =pemeta dump.bin= should show a sane PE, and the
+import table should now be large. A dump with a still-tiny import table means
+imports have not been rebuilt and you are looking at a partial result.

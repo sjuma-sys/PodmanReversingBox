@@ -1,0 +1,37 @@
+:PROPERTIES:
+:ID:       c6efd815-4eb1-4373-a33f-b9d3586e0f4f
+:END:
+#+title: Java and Android reverse engineering
+#+filetags: :malware:reversing:malbox:
+
+* JVM bytecode (.class, .jar)
+#+begin_src sh
+jadx -d /work/out sample.jar         # best general output
+procyon -o /work/out sample.jar      # second opinion
+cfr sample.jar --outputdir /work/out # third
+unzip -l sample.jar                  # always look at the manifest first
+#+end_src
+Decompilers disagree on obfuscated input. When output looks wrong, run a second
+one and diff -- where they agree you can trust; where they differ is where the
+obfuscation is. =META-INF/MANIFEST.MF= names the main class, which is where to
+start reading.
+
+* Android (.apk, .dex)
+#+begin_src sh
+apkid sample.apk                 # packer/obfuscator identification -- do this first
+jadx -d /work/out sample.apk     # Java source + resources in one shot
+apktool d sample.apk -o /work/res# resources and smali, needed for repackaging
+d2j-dex2jar sample.apk           # dex -> jar, then use a JVM decompiler
+baksmali d classes.dex           # smali when the decompiler fails
+#+end_src
+
+=apkid= first, for the same reason =diec= comes first on PE: a packed APK
+(DexProtector, Jiagu, Bangcle) needs unpacking before anything else is
+meaningful. This is [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]] applied to Android.
+
+* What to read first
+=AndroidManifest.xml= -- permissions, exported components, the receivers that
+grant persistence, and the launcher activity. It is the fastest characterisation
+of an Android sample and it is plain XML after apktool.
+
+=androguard= is in the research venv for scripted analysis across many APKs.

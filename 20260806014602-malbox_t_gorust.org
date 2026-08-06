@@ -1,0 +1,41 @@
+:PROPERTIES:
+:ID:       7fb3d8a6-4818-48dc-b2bd-37d4cd67b5c7
+:END:
+#+title: Go and Rust binaries
+#+filetags: :malware:reversing:malbox:
+
+Statically linked, huge, and full of runtime symbols that bury the ~1% of the
+binary that is actually the malware. Both need format-aware tooling or you will
+spend the day reading standard-library code.
+
+* Go
+#+begin_src sh
+GoReSym -t -d sample.exe > syms.json   # recover function names and type info
+redress info sample.exe                # build info, packages, compiler version
+redress packages sample.exe            # separate malware code from stdlib
+strings -a sample.exe | grep -E '\.go$'# source paths leak module and author names
+#+end_src
+=GoReSym= is the important one: Go strips nothing but stores its symbol table in
+a runtime structure that normal tools do not parse. Recovering it turns
+=sub_4A3B20= into =main.beaconLoop= and makes the binary tractable. Feed the
+output back into [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]].
+
+=redress packages= splits stdlib from vendored from =main=. Read =main= first;
+it is nearly always where the malware lives.
+
+Go strings are *not* null-terminated -- they are pointer+length pairs, so
+=strings= runs them together into long garbage lines. Do not conclude a Go
+binary has no strings because the output looks like noise.
+
+* Rust
+Harder: no equivalent symbol table, and heavy inlining and monomorphisation.
+- =rustfilt= demangles =_ZN...= symbols into readable paths if any survive
+- =strings= still leaks =.rs= source paths and crate names, which identifies
+  dependencies and often the project structure
+- panic messages embed source file and line numbers -- the single best
+  landmark for orienting yourself in a stripped Rust binary
+- otherwise treat it as ordinary native code in [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]]
+
+For both: the giveaway that you are in runtime code rather than malware code is
+that it is well-structured and boring. Malware logic looks different from
+library code; navigate by strings and by [[id:5d3b61a7-3c52-4207-b7a3-46567cce4073][capa]] hits, not by call graph.

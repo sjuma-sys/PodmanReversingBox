@@ -1,0 +1,42 @@
+:PROPERTIES:
+:ID:       e888bb3f-c37c-45fe-8197-82a18603b34c
+:END:
+#+title: JavaScript deobfuscation
+#+filetags: :malware:reversing:malbox:
+
+Malicious JS shows up as droppers (=.js=, =.wsf=, =.hta=), in PDFs, and as
+browser-side payloads. REMnux ships box-js; malbox adds the modern static
+deobfuscators, which cover what box-js does not ([[id:98442938-89a8-41b6-96eb-815254cb3a0f][Malbox contents]]).
+
+* Dynamic -- box-js
+#+begin_src sh
+box-js sample.js --output-dir=/work/boxjs
+box-js sample.js --no-kill --timeout 30
+#+end_src
+Emulates WScript/JScript with a faked Windows environment, logs the URLs it
+would fetch and the files it would drop, and writes any second stage to the
+output directory. Best first move for a =.js= or =.wsf= dropper.
+
+* Static -- the three deobfuscators
+#+begin_src sh
+webcrack sample.js -o /work/out          # webpack bundles, obfuscator.io, minified
+restringer sample.js                      # generic string-array unwrapping
+obfuscator-io-deobfuscator sample.js -o out.js
+js-beautify -f sample.js                  # just formatting
+#+end_src
+They target different obfuscators, so run more than one. =webcrack= is the
+strongest general choice and also unbundles webpack. =restringer= is best at the
+string-array-plus-rotation-function pattern that obfuscator.io emits.
+=js-beautify= alone is often enough for lightly-packed script.
+
+* Method
+1. Beautify first -- you cannot reason about one-line JS.
+2. Identify the pattern: a big string array plus a decoder function is
+   obfuscator.io, and =restringer= or the dedicated tool resolves it.
+3. Never run it in node to "see what it does". Replace the sinks instead:
+   substitute =eval= and =Function= with =console.log= to print the next stage
+   rather than execute it. This is the core JS analysis trick.
+4. For anything with a WScript environment, use box-js -- it does step 3 for
+   you and has the Windows objects stubbed.
+
+Related: [[id:6deac87f-99d5-4199-9e2e-bfd531201bd7][Anti-analysis techniques]]

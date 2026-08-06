@@ -1,0 +1,35 @@
+:PROPERTIES:
+:ID:       5d3b61a7-3c52-4207-b7a3-46567cce4073
+:END:
+#+title: capa
+#+filetags: :malware:reversing:malbox:
+
+capa identifies *capabilities* -- "encrypts data using RC4", "creates a
+service", "queries for the computer name" -- by matching rules against
+disassembly and mapping the results to MITRE ATT&CK. It reads the code so you
+do not have to, and it is the single best-value step in triage.
+
+#+begin_src sh
+capa sample.exe             # summary table
+capa -vv sample.exe         # verbose: shows the exact addresses of the evidence
+capa -j sample.exe > c.json # machine-readable, for your report
+capa --os windows -f sc32 shellcode.bin   # raw 32-bit shellcode
+#+end_src
+
+*Always use =-vv= once you care about a result.* The default output tells you a
+capability exists; verbose tells you the function address it lives at, which is
+where you open [[id:ac233d9e-7f79-4541-92fb-0f6b20bf852c][Ghidra in malbox]]. That address is the whole point -- it converts
+"this sample does X" into "go read this function".
+
+* Reading the output
+The ATT&CK and MBC columns give you report-ready mappings. The capability list
+is a to-do list of functions worth reading, ordered by how unusual they are.
+Ignore the noise at the bottom (=contains PDB path=, =parse PE header=).
+
+* Limitation that matters
+capa analyses what it can see. On a *packed* sample it describes the packer
+stub and nothing else, and the output looks plausible while being useless.
+Confirm the sample is unpacked ([[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]]) before you trust capa,
+and re-run it after unpacking -- rung 6 of [[id:22cf2d64-0c0d-4f59-952a-90e6fe8ab8ef][Reversing escalation ladder]].
+
+Related: [[id:07c74eca-df13-4e15-a56b-20d7e01338bf][FLOSS]], [[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]]

@@ -1,0 +1,57 @@
+:PROPERTIES:
+:ID:       cd686a4b-288d-4c4a-90e7-86379c7244ae
+:END:
+#+title: PowerShell deobfuscation
+#+filetags: :malware:reversing:malbox:
+
+PowerShell is the dominant Windows script-malware vector, and it is almost
+always obfuscated. The good news: it is text, it never needs to run, and the
+obfuscation is mechanical enough to unwind reliably.
+
+* Where you find it
+Embedded in Office macros ([[id:a93e171a-2022-42f4-b4c7-8c4ce8da4f39][Office maldoc analysis]]), in LNK files, in registry Run keys,
+in scheduled tasks, or as a one-liner in a =powershell.exe= command line
+recovered from logs or memory ([[id:fadc2ade-bba2-4beb-80ba-1464bb619c76][Memory image analysis]]).
+
+* The layers, in the order they usually appear
+1. =-EncodedCommand= / =-enc= :: base64 of UTF-16LE. Decode with
+   =base64dump.py=, or =emit '<b64>' | b64 | u16= in [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]]. This is
+   encoding, not obfuscation -- treat it as an envelope.
+2. String concatenation and format operators :: ='ne'+'t.web'+'client'= and
+   ="{1}{0}" -f 'b','a'=. Mechanical; PSDecode resolves them.
+3. Backtick insertion :: =I`E`X= is just =IEX=. Strip backticks first, they
+   carry no meaning outside of escapes.
+4. Character arithmetic :: =[char](0x68+0x6)= and =-join= over integer arrays.
+5. Compression :: =IO.Compression.GzipStream= or =DeflateStream= over a base64
+   blob. Decode the base64 then =zl= or =gz= in refinery.
+6. =IEX= / =Invoke-Expression= :: the sink. Everything above exists to get a
+   string here.
+
+* PSDecode
+#+begin_src sh
+PSDecode /samples/evil.ps1
+#+end_src
+Iteratively deobfuscates and shows each layer as it peels, and it overrides the
+dangerous cmdlets so that =IEX= and =Invoke-WebRequest= are *logged rather than
+executed*. That is the whole trick, and it is the same idea as replacing
+=eval= in [[id:e888bb3f-c37c-45fe-8197-82a18603b34c][JavaScript deobfuscation]].
+
+* Doing it by hand
+The reliable manual method is to never execute, only print. Replace the final
+=IEX= with =Write-Output= and run the result in pwsh -- the payload prints
+itself instead of running. Only do this when you have read the script well
+enough to be confident =IEX= is the only sink.
+
+#+begin_src sh
+base64dump.py -s 1 -d sample.txt          # pull out the encoded blob
+emit sample.b64 | b64 | u16               # refinery: decode + UTF-16LE
+xtp url domain ip < decoded.ps1           # indicators
+#+end_src
+
+* What to extract
+The C2 URL, the download path, the persistence mechanism (Run key, scheduled
+task, WMI subscription) and the AMSI bypass if present. An =AmsiUtils= /
+=amsiInitFailed= reference is a strong family fingerprint -- record it for
+[[id:fcf39161-34ca-4928-ba38-174f09cee150][YARA in malbox]].
+
+Related: [[id:6deac87f-99d5-4199-9e2e-bfd531201bd7][Anti-analysis techniques]], [[id:e86b390b-8abc-469c-898d-c2337b58bfe0][Config and IOC extraction]]

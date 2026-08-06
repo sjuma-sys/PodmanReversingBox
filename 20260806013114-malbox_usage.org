@@ -1,0 +1,44 @@
+:PROPERTIES:
+:ID:       9127eeee-d46c-4044-9875-c37fb3304050
+:END:
+#+title: Malbox usage
+#+filetags: :malware:reversing:malbox:
+
+The launcher is =/games/vmdir/malbox/malbox=. Put it on your PATH.
+
+#+begin_src sh
+malbox                                   # interactive bash, no network, nothing mounted
+malbox -s ~/samples -w ~/cases/2026-08-06  # the normal case
+malbox -s ~/samples -- capa -vv /samples/evil.exe   # one-shot, no shell
+malbox -g -s ~/samples ghidraRun         # GUI tools (Ghidra, Cutter, Wireshark)
+malbox -n -- pipx upgrade-all            # network on, only when you mean it
+#+end_src
+
+* Mount contract
+- =/samples= :: read-only, =noexec,nosuid,nodev=. Your specimens. The noexec
+  bit means you cannot accidentally execute a sample from here.
+- =/work= :: read-write, and *the only path whose contents survive exit*.
+  Everything you want to keep -- carved artifacts, notes, reports -- goes here.
+- everything else :: RAM, discarded. See [[id:c7402d1a-d3b2-4fda-9eb1-895b2977a293][Malbox ephemerality]].
+
+* Why =-w= also changes the user namespace
+The container's analyst account is uid 1001, but rootless podman maps your host
+uid to container *root*, so uid 1001 lands on an unrelated subuid that cannot
+write to your bind mount. The launcher therefore adds
+=--userns keep-id:uid=1001,gid=1001= whenever =-w= is used, which puts your host
+uid onto that account. Files you create in =/work= come out owned by you on the
+host rather than by a subuid you would need root to clean up.
+
+Needs podman >= 4.3. Set =MALBOX_NO_USERNS=1= to disable it. If =mal-triage=
+ever reports it cannot write to =/work=, this is the mechanism that failed.
+
+* Flags worth remembering
+- =-n/--net= :: there is no network interface at all without this. Default off
+  is the right default; turn it on to refresh rules or to point the sample at
+  your own INetSim, never casually.
+- =-g/--gui= :: shares the X11 socket using an *untrusted* xauth cookie, so the
+  container cannot keylog other windows on servers that honour the extension.
+- =--tmpfs SIZE= :: default 8g of RAM for the writable layer. Raise it if you
+  are unpacking something enormous.
+
+Inside the box, start with =malbox-help=, then [[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]].

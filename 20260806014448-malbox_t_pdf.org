@@ -1,0 +1,34 @@
+:PROPERTIES:
+:ID:       96632018-e284-4542-ae97-3cb62eb37818
+:END:
+#+title: PDF analysis
+#+filetags: :malware:reversing:malbox:
+
+* Structure triage
+#+begin_src sh
+pdfid.py sample.pdf       # counts of the keywords that matter
+pdf-parser.py -a sample.pdf   # object statistics
+#+end_src
+In =pdfid= output, look at =/JS=, =/JavaScript=, =/OpenAction=, =/AA=,
+=/Launch=, =/EmbeddedFile= and =/JBIG2Decode=. A benign PDF has none of them.
+=/OpenAction= plus =/JS= is the classic auto-executing dropper.
+
+* Pulling the payload out
+#+begin_src sh
+pdf-parser.py -s javascript sample.pdf     # find the object
+pdf-parser.py -o 12 -f sample.pdf          # object 12, filters decoded
+pdf-parser.py --search /EmbeddedFile -d out.bin sample.pdf
+peepdf -i sample.pdf                       # interactive session
+qpdf --qdf --object-streams=disable in.pdf out.pdf   # decompress everything
+#+end_src
+=-f= is the important flag: it applies the stream filters (FlateDecode etc.) so
+you see the decoded content instead of compressed bytes.
+
+The =qpdf --qdf= trick is the fastest way to make a whole PDF greppable -- it
+rewrites the file with every stream uncompressed, after which =strings= and
+=grep= work normally.
+
+* Then
+Extracted JavaScript goes to [[id:e888bb3f-c37c-45fe-8197-82a18603b34c][JavaScript deobfuscation]]. An extracted executable goes back to
+[[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]]. Object streams (=/ObjStm=) hide objects from naive parsers,
+which is why =--object-streams=disable= is in the qpdf line above.

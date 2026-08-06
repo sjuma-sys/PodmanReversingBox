@@ -1,0 +1,32 @@
+:PROPERTIES:
+:ID:       c8efa97e-1e55-4251-b3e7-ee8589303075
+:END:
+#+title: String analysis
+#+filetags: :malware:reversing:malbox:
+
+Strings are the cheapest signal in reversing and the most commonly
+under-exploited. Three passes, increasing in cost:
+
+1. *Plain* -- =strings -a -n 6 file=. Note =-a=: without it GNU strings only
+   scans the initialised-data section and silently misses most of the file.
+   Add =-e l= for UTF-16LE, which is where Windows malware keeps its strings.
+
+2. *Obfuscated* -- [[id:07c74eca-df13-4e15-a56b-20d7e01338bf][FLOSS]]. Recovers stack strings, tight-loop-decoded
+   strings and strings decoded by simple routines, which plain =strings= cannot
+   see by construction. Most modern samples put their real indicators here.
+
+3. *Ranked* -- =strings -a -n6 file | rank_strings --limit 100=. An ML model
+   trained to sort strings by relevance to an analyst. Use it when a sample
+   yields ten thousand strings and you need the interesting hundred.
+
+* Turning strings into IOCs
+#+begin_src sh
+xtp url domain ip email < sample          # refinery, structured extraction
+xtp -q0 url < sample                      # loosen the confidence filter
+#+end_src
+
+* When strings come back empty
+Empty or garbage string output is itself a finding: it means packed or
+encrypted, so go to [[id:b9514c29-8210-4188-ab6d-e6051c1678e4][Unpacking decision tree]]. Do not interpret it as "clean".
+
+Related: [[id:d3aca29e-5fb3-4d7a-b58f-036f2dc64bb6][Triage first pass]], [[id:ecdec4d9-778f-44c5-84ce-3d396c6e71b4][Binary refinery]]
