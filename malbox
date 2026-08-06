@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# malbox - ephemeral REMnux-based malware reverse-engineering container.
+#
+# Every invocation starts from the pristine image and throws away all changes
+# on exit. Two mechanisms stack:
+#   1. --rm            : the container's writable layer is deleted at exit
+#   2. --read-only     : the image rootfs cannot be written at all; the paths
+#                        that must be writable are tmpfs, i.e. RAM-only
+# The only state that survives is what you explicitly place in the work
+# directory (-w), which is the sole read-write bind mount.
+#
+# Network is OFF unless you ask for it. Samples are mounted noexec,nosuid,ro.
+
+set -euo pipefail
+
+IMAGE="${MALBOX_IMAGE:-localhost/malbox:latest}"
+STORE_ROOT="${MALBOX_STORE:-/games/vmdir/malbox/storage}"
+STORE_RUN="${MALBOX_RUNROOT:-/games/vmdir/malbox/runroot}"
+
+SAMPLES=""; WORK=""; NET="none"; GUI=0; NAME=""
+TMPFS_SIZE="${MALBOX_TMPFS:-8g}"
+declare -a EXTRA=()
+
+usage() {
+cat <<'__HELP__'
+malbox - ephemeral malware RE container (REMnux + extras)
+
+USAGE
+  malbox [options] [--] [command ...]
+
+  With no command you get an interactive bash shell inside the container.
+
+OPTIONS
+  -s, --samples DIR   Mount DIR read-only at /samples (noexec, nosuid, nodev).
+  -w, --work DIR      Mount DIR read-write at /work. THE ONLY PERSISTENT PATH.
+                      Use it for your notes, carved artifacts and reports.
+  -n, --net           Enable networking (default: fully isolated, no NIC).
+                      Only for updating rules or pointing at your own INetSim.
+  -g, --gui           Share the host X11 socket so Ghidra/Cutter/Wireshark
+                      can open windows.
+      --name NAME     Name the container (default: random, auto-removed).
+      --tmpfs SIZE    Size of the in-RAM writable layer (default 8g).
+  -e, --env K=V       Pass an environment variable through.
+  -v, --volume SPEC   Extra podman volume spec (advanced; you own the risk).
+      --image IMG     Use a different image (default localhost/malbox:latest).
+  -h, --help          This text.
+
+EXAMPLES
+  malbox -s ~/samples -w ~/cases/2026-08-06          # interactive triage
+  malbox -s ~/samples -- capa -vv /samples/evil.exe  # one-shot command
+  malbox -g -s ~/samples ghidraRun                   # Ghidra GUI
+  malbox -n -- update-rules                          # refresh YARA/capa rules
+
+SAFETY
+  A container shares the host kernel. This image is built for STATIC analysis,
+  decompilation and emulation. Do NOT natively execute untrusted Linux ELF
+  samples in it and expect containment. Windows PE samples cannot execute on a
+  Linux kernel at all, which is exactly why this is a sound PE-analysis box.
+__HELP__
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -s|--samples) SAMPLES="$2"; shift 2 ;;
+        -w|--work)    WORK="$2"; shift 2 ;;
+        -n|--net)     NET="podman"; shift ;;
+        -g|--gui)     GUI=1; shift ;;
+        --name)       NAME="$2"; shift 2 ;;
+        --tmpfs)      TMPFS_SIZE="$2"; shift 2 ;;
+        --image)      IMAGE="$2"; shift 2 ;;
+        -e|--env)     EXTRA+=(--env "$2"); shift 2 ;;
+        -v|--volume)  EXTRA+=(--volume "$2"); shift 2 ;;
+        -h|--help)    usage; exit 0 ;;
+        --)           shift; break ;;
+        -*)           echo "malbox: unknown option $1" >&2; usage >&2; exit 2 ;;
+        *)            break ;;
+    esac
+done
+
+# Use the dedicated overlay store when it exists; otherwise fall back to the
+# caller's default podman storage so an imported image works anywhere.
+declare -a STORE=()
+if [ -d "$STORE_ROOT" ]; then
+    STORE=(--root "$STORE_ROOT" --runroot "$STORE_RUN"
+           --storage-driver overlay
+           --storage-opt overlay.mount_program=/usr/bin/fuse-overlayfs)
+fi
+
+declare -a ARGS=(
+    run --rm -i
+    --read-only
+    --network "$NET"
+    --security-opt no-new-privileges
+    --cap-drop ALL
+    --hostname malbox
+    # Writable surfaces, all RAM-backed and discarded with the container.
+    --tmpfs "/tmp:rw,size=${TMPFS_SIZE},mode=1777"
+    --tmpfs "/var/tmp:rw,size=${TMPFS_SIZE},mode=1777"
+    --tmpfs "/run:rw,size=64m,mode=0755"
+    --tmpfs "/home/remnux:rw,size=${TMPFS_SIZE},mode=0777,exec"
+)
+# Only allocate a pty when stdin really is one, so piped/scripted invocations
+# do not emit "the input device is not a TTY" warnings.
+[ -t 0 ] && ARGS+=(--tty)
+[ -n "$NAME" ] && ARGS+=(--name "$NAME")
+
+if [ -n "$SAMPLES" ]; then
+    [ -d "$SAMPLES" ] || { echo "malbox: no such samples dir: $SAMPLES" >&2; exit 1; }
+    ARGS+=(--volume "$(realpath "$SAMPLES"):/samples:ro,noexec,nosuid,nodev,z")
+fi
+if [ -n "$WORK" ]; then
+    mkdir -p "$WORK"
+    ARGS+=(--volume "$(realpath "$WORK"):/work:rw,z")
+    # Without this the container's analyst account (uid 1001) maps to an
+    # unrelated subuid on the host and cannot write to your bind-mounted work
+    # directory. keep-id with an explicit remap puts your host uid onto that
+    # account, so files land in /work owned by you. Needs podman >= 4.3;
+    # set MALBOX_NO_USERNS=1 to skip it (then run with --user 0:0 instead).
+    if [ -z "${MALBOX_NO_USERNS:-}" ]; then
+        ARGS+=(--userns "keep-id:uid=${MALBOX_CUID:-1001},gid=${MALBOX_CGID:-1001}")
+    fi
+fi
+
+if [ "$GUI" = "1" ]; then
+    [ -n "${DISPLAY:-}" ] || { echo "malbox: --gui but DISPLAY is unset" >&2; exit 1; }
+    XA="$(mktemp -p "${TMPDIR:-/tmp}" malbox-xauth.XXXXXX)"
+    XA_RAW="$(mktemp -p "${TMPDIR:-/tmp}" malbox-xauthraw.XXXXXX)"
+    trap 'rm -f "$XA" "$XA_RAW"' EXIT
+
+    # Untrusted cookie: the container gets X access without being able to
+    # snoop other windows' input on servers that honour the extension.
+    xauth -f "$XA_RAW" generate "$DISPLAY" . untrusted timeout 86400 2>/dev/null || true
+    # Fall back to the existing (trusted) cookie if the server refuses to
+    # generate an untrusted one.
+    [ -s "$XA_RAW" ] || xauth nlist "$DISPLAY" 2>/dev/null \
+        | xauth -f "$XA_RAW" nmerge - 2>/dev/null || true
+
+    # Rewrite the address family to FamilyWild (ffff) so the cookie matches
+    # regardless of hostname. Without this the container's own hostname is
+    # compared against the host's and authentication fails with
+    # "Authorization required, but no authorization protocol specified".
+    xauth -f "$XA_RAW" nlist 2>/dev/null | sed -e 's/^..../ffff/' \
+        | xauth -f "$XA" nmerge - 2>/dev/null || true
+
+    if [ ! -s "$XA" ]; then
+        echo "malbox: could not build an X cookie for $DISPLAY" >&2
+        exit 1
+    fi
+    chmod 644 "$XA"
+    ARGS+=(--env "DISPLAY=$DISPLAY"
+           --env "XAUTHORITY=/tmp/.malbox-xauth"
+           --volume "/tmp/.X11-unix:/tmp/.X11-unix:rw"
+           --volume "$XA:/tmp/.malbox-xauth:ro"
+           --ipc host)
+fi
+
+ARGS+=("${EXTRA[@]+"${EXTRA[@]}"}" "$IMAGE")
+[ $# -gt 0 ] && ARGS+=("$@")
+
+exec podman "${STORE[@]+"${STORE[@]}"}" "${ARGS[@]}"
